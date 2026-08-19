@@ -1,0 +1,1502 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=30mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+\usepackage{microtype}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\whm}{\widehat m}
+\newcommand{\Dn}{\mathcal D_n}
+
+\title{Adaptive Weighted Regression:\\Local Complexity, Noise Tails, and Effective Sample Size}
+\author{Gérard Biau \and Xavier Fresquet}
+\date{August 19, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study weighted regression rules whose weights may depend on the full
+labelled sample.  In this setting, the usual requirement that the largest
+weight tends to zero does not control the interaction between the responses
+and the weights.  We separate three quantities: the quadratic mass of the
+weights, the complexity of the locally attainable weight vectors, and the tail
+of the noise.  We first determine two exact finite-sample adversaries.  A
+coordinate cap $w_i\leq1/k$ turns the worst adaptive weighted average into the
+mean of the $k$ largest responses.  A Kish constraint
+$\sum_iw_i^2\leq1/k$ gives a different quadratic adversary.  For
+Bernoulli$(p)$ responses and $k/m\to\alpha$, their limiting centred biases are
+respectively
+\[
+ \min\{1,p/\alpha\}-p
+ \quad\text{and}\quad
+ \min\!\left\{1-p,
+   \sqrt{p(1-p)(1-\alpha)/\alpha}\right\}.
+\]
+Thus every fixed $\alpha<1$ permits nonvanishing adaptive risk, even though
+the nominal effective sample size grows linearly with the local pool.  For a
+finite family $\mathcal W$, we also show that sub-Gaussian
+noise is controlled at the scale
+$\max_w\lVert w\rVert_2\sqrt{\log|\mathcal W|}$.  For Gaussian argmax
+selectors we identify an exact boundary: once the honest quadratic radius
+vanishes, the pure-noise risk vanishes if and only if the one-sided Gaussian
+selection width vanishes.  The same finite-family bound yields a positive
+result for adaptive recursive partitions: for minimum leaf size $k_n$, depth
+$d_n$, and a feature-measurable threshold-box envelope, the extra conditional
+noise risk vanishes if $k_n\to\infty$ and
+$d_n\log(np_n)/k_n\to0$.  Under the additional
+balanced-depth bound $d_n\lesssim\log(n/k_n)$, it is enough that
+$\log(n/k_n)\log(np_n)/k_n\to0$.  If the regression function is bounded and
+continuous at the query and the selected-cell diameter tends to zero in
+probability, we prove the corresponding pointwise $L^2$ consistency theorem;
+the shrinkage premise is explicit and is not asserted here for greedy CART.
+Conversely, we construct a symmetric local
+selector for a fixed Rademacher response law
+whose largest weight tends to zero and whose Kish effective sample size tends
+to infinity, while its prediction risk converges to $1/4$, the largest value
+allowed by that noise.  A triangular-array variant has mean at least
+$1-2k/m-2/k$ and risk converging to $1$.  Thus, classical
+effective-sample-size conditions do not by themselves control
+response-adaptive selection.  The finite-dimensional algebra, probability
+bounds, positive finite-family consistency implication, and asymptotic
+counterexample are formally verified in Lean 4.
+\end{abstract}
+
+\medskip
+\noindent\textbf{Keywords:} adaptive weighted regression, local learning,
+effective sample size, response selection, formal verification.
+
+\section{Introduction}
+
+\paragraph{Statistical setting.}
+Let $\Dn=((X_1,Y_1),\ldots,(X_n,Y_n))$ be a labelled sample and consider
+\begin{equation}\label{eq:predictor}
+  \whm_{\Dn}(x)=\sum_{i=1}^n W_i(x;\Dn)Y_i.
+\end{equation}
+The weights are allowed to depend on the covariates and on the responses.  Our
+goal is to understand which form of control on this dependence can lead to a
+consistent regression rule.
+
+\paragraph{Related work.}
+Stone's theorem treats classical local averaging \cite{stone1977}.  More
+generally, Nobel's
+theorem gives strong $L^2$ consistency for bounded regression on fully
+data-dependent partitions under shrinking cells, sublinear restricted cell
+counts, and subexponential partitioning numbers \cite{nobel1996}.  In another
+direction, honest sample splitting makes the partition independent of the
+responses used for leaf estimation; recent general results obtain weak,
+strong, and uniform consistency from shrinking and growing-leaf conditions
+\cite{bladt2026}.
+
+Weighted nearest-neighbour rules also provide a classical illustration of
+how a data-dependent construction can remain analyzable when the weights are
+generated without inspecting the responses used in the average; see, for
+example, the bagged nearest-neighbour estimate of Biau, C\'erou, and Guyader
+\cite{biau2010bagged}.  Our question starts precisely where this conditional
+separation is removed.
+
+The analysis of Breiman forests by Scornet, Biau, and Vert displays a
+tail--complexity interaction \cite{scornet2015}.  In their fully grown regime,
+the condition $a_n\log n/n\to0$ uses the logarithm to control Gaussian noise;
+for bounded noise it reduces to $a_n/n\to0$.  Their proof also identifies the
+maximum probability of connection between the query and an observation as a
+decisive quantity.
+This sits alongside earlier consistency analyses for averaging classifiers
+and stylized random-forest models \cite{biau2008,biau2012}.
+Recent work further shows that pointwise behavior of recursive partitions can
+differ sharply from integrated prediction behavior \cite{cattaneo2024}; a
+recent review records both the progress and the remaining structural gaps in
+random-forest theory \cite{scornethooker2026}.
+
+\paragraph{Question and contributions.}
+These results lead to the following question: how much response adaptivity is
+compatible with consistency, as a function of the attainable weights and the
+noise distribution?  We approach this question by comparing the effective
+number of observations entering the prediction with the complexity of the
+weight vectors that can be selected from the responses.
+
+The intrinsic local sample-size scale is Kish's effective sample size
+\cite{kish1965}.  For normalized nonnegative weights, write
+\[
+ k_{\mathrm{Kish}}(w)=\frac{1}{\sum_iw_i^2}.
+\]
+The elementary inequality
+\begin{equation}\label{eq:kish-cap}
+ \sum_iw_i^2\leq\max_iw_i
+ \quad\Longrightarrow\quad
+ k_{\mathrm{Kish}}(w)\geq\frac{1}{\max_iw_i}
+\end{equation}
+shows that the reciprocal maximum weight is only a conservative proxy.  For a
+fixed cap $M$, equality holds if and only if every weight belongs to
+$\{0,M\}$; hence tightness means uniform weighting on the support.  This
+rigidity statement is also machine-checked below.  For a
+finite local family $\mathcal W_n(x)$ and sub-Gaussian noise, the proved
+squared-noise budget is
+\begin{equation}\label{eq:local-budget}
+ \log(2|\mathcal W_n(x)|)\,
+ \sup_{w\in\mathcal W_n(x)}\lVert w\rVert_2^2
+ \lVert\varepsilon\rVert_{\psi_2}^2.
+\end{equation}
+Unlike a global entropy divided by $n$, \eqref{eq:local-budget} measures
+the complexity of response selection at the local sample-size scale.  We prove
+the corresponding upper bound for finite families, derive an explicit
+leaf-size--depth consistency budget for recursive partitions, and complement
+it with two exact bounded-noise phase diagrams.  Under a cap $1/k$, the worst response
+adaptivity is the empirical upper-tail mean; under the weaker Kish constraint
+$k_{\mathrm{Kish}}\geq k$, it is a Pearson-$\chi^2$ robust mean.  In
+particular, a symmetric learner
+under a fixed Rademacher response law can have shrinking nearest-neighbour
+radius, vanishing maximum weight, and diverging effective sample size, while
+its pointwise risk converges to $1/4$.  Thus a diverging effective sample size
+is not sufficient when the response can select among too many local weight
+vectors.  Within the Gaussian argmax class, the one-sided selection width
+gives an exact necessary-and-sufficient boundary once the ordinary
+quadratic-weight fluctuation scale vanishes.
+
+The order-statistic limit and the dual representations of Expected Shortfall
+and $\chi^2$-robust expectations are classical
+\cite{vanzwet1980,acerbi2002coherence,duchi2019}.  Our claimed contribution is
+their use as exact adversarial envelopes for response-dependent local
+regression, the comparison of the cap and Kish phase diagrams, and the
+resulting inconsistency statements.  Related work on adaptive sample means
+uses a sequential bandit notion of effective sample size \cite{shin2021},
+and recent work on adaptive weighted averaging studies admissible rules for
+selecting among unknown values observed through single unbiased estimates
+\cite{bhaskara2026}, while adaptive-sampling work for nearest neighbours adapts the queried
+covariates to past labels rather than selecting batch weights from the current
+local responses \cite{bhattacharjee2025}.
+The positive recursive-partition result below should not be read as the first
+consistency theorem for response-dependent partitions: Nobel's general theory
+already covers label-dependent empirical partition selection
+\cite{nobel1996}.  Our narrower addition is an explicit sub-Gaussian
+leaf-size--depth budget and a direct bias bound that converts selected-cell
+shrinkage into pointwise $L^2$ consistency.  We deliberately do not derive
+shrinkage for greedy CART: that is an algorithm-specific geometric problem,
+and treating it as an explicit hypothesis separates it from the
+response-selection calculation rather than assuming it silently.
+
+\paragraph{Organization.}
+Sections 2 and 3 develop the deterministic stability and overlap identities.
+Section 4 analyzes top-$k$ selection and the exact cap/Kish phase diagrams,
+and Section 5 treats finite families.  Section 6 discusses
+response-selection complexity, while Section 7 gives complementary
+bounded-noise constructions.  The Lean verification and the scope of the
+results are described in Sections 8 and 9.  Section 10 concludes, and
+Section 11 discloses the LLM-guided and Aristotle-assisted workflow.
+
+\section{Stability under response replacement}
+
+Fix a finite index set $I$.  For $w,y\in\R^I$, write
+\[
+  T(w,y)=\sum_{i\in I}w_i y_i.
+\]
+No positivity or normalization is needed in the results below.
+
+\begin{theorem}[Exact replacement decomposition]\label{thm:decomposition}
+For all $w,w',y,y'\in\R^I$,
+\begin{equation}\label{eq:decomposition}
+ T(w,y)-T(w',y')
+ =\sum_{i\in I}(w_i-w_i')y_i
+  +\sum_{i\in I}w_i'(y_i-y_i').
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+For each coordinate,
+\[
+ w_i y_i-w_i'y_i'=(w_i-w_i')y_i+w_i'(y_i-y_i').
+\]
+Summing this identity over $I$ proves the result.
+\end{proof}
+
+The first sum in \eqref{eq:decomposition} is the \emph{adaptation term}: it
+would vanish if the replacement left the weights fixed.  The second is the
+direct effect of modifying the responses.
+
+\begin{proposition}[Adaptive replacement bound]\label{prop:bound}
+If $|y_i|\leq B$ for every $i\in I$, then
+\begin{equation}\label{eq:bound}
+ \left|T(w,y)-T(w',y')\right|
+ \leq B\lVert w-w'\rVert_1
+ +\sum_{i\in I}|w_i'|\,|y_i-y_i'|.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Apply the triangle inequality to \cref{eq:decomposition}, then use
+$|(w_i-w_i')y_i|\leq B|w_i-w_i'|$ coordinatewise.
+\end{proof}
+
+\begin{corollary}[Single-response replacement]\label{cor:single}
+Suppose $y_i=y_i'$ for every $i\neq j$.  Under the assumptions of
+\cref{prop:bound},
+\begin{equation}\label{eq:single}
+ \left|T(w,y)-T(w',y')\right|
+ \leq B\lVert w-w'\rVert_1
+   +|w_j'|\,|y_j-y_j'|.
+\end{equation}
+\end{corollary}
+
+Thus a local response perturbation has two sharply separated effects: a
+global change in the learned geometry, measured by $\lVert w-w'\rVert_1$,
+and a local label change, modulated by the new weight on the replaced point.
+Consequently, $\ell^1$-stability is the correct deterministic invariant for
+the adaptation channel, but it is not sufficient by itself: a Stone-type
+replacement argument must pair it with
+$\max_i |w_i'|\to0$ to suppress the direct single-observation channel.
+
+\begin{remark}[Why $\ell^1$ appears]
+The $\ell^1$ norm is forced by duality with uniformly bounded responses: the
+worst-case value of $\sum_i(w_i-w_i')y_i$ over $\lVert y\rVert_\infty\leq B$
+is $B\lVert w-w'\rVert_1$.  Hence no uniformly smaller deterministic
+functional can control the adaptation term over this response class.
+\end{remark}
+
+\section{Weight overlap and effective sample size}
+
+For normalized nonnegative weights, the $\ell^1$ term has an exact geometric
+interpretation.  Define their overlap coefficient by
+\[
+  \operatorname{Ov}(w,w')=\sum_{i\in I}\min\{w_i,w_i'\}.
+\]
+
+\begin{theorem}[Overlap identity]\label{thm:overlap}
+If $\sum_i w_i=\sum_i w_i'=1$, then
+\begin{equation}\label{eq:overlap}
+ \lVert w-w'\rVert_1
+ =2\bigl(1-\operatorname{Ov}(w,w')\bigr).
+\end{equation}
+The identity does not require nonnegativity.  If the weights are nonnegative,
+then $0\leq\operatorname{Ov}(w,w')\leq1$ and
+$\lVert w-w'\rVert_1\leq2$.
+\end{theorem}
+
+\begin{proof}
+The pointwise identity
+\[
+ |w_i-w_i'|=w_i+w_i'-2\min\{w_i,w_i'\}
+\]
+holds for arbitrary real numbers.  Sum over $I$ and use both normalization
+equalities.  Under nonnegativity, each minimum is nonnegative and bounded by
+$w_i$, which places the overlap coefficient in $[0,1]$.  In fact, the upper
+bound $\operatorname{Ov}(w,w')\leq1$ needs only $\sum_iw_i=1$; neither a sign
+condition nor normalization of $w'$ is required.
+\end{proof}
+
+Combining \cref{prop:bound,thm:overlap} gives
+\begin{equation}\label{eq:overlap-bound}
+ |T(w,y)-T(w',y')|
+ \leq 2B\bigl(1-\operatorname{Ov}(w,w')\bigr)
+ +\sum_i |w_i'|\,|y_i-y_i'|.
+\end{equation}
+This identifies \emph{overlap stability} as an exactly equivalent replacement
+condition for probability weights, not merely a sufficient proxy.  Equivalently,
+\begin{equation}\label{eq:overlap-converse}
+ 1-\operatorname{Ov}(w,w')=\frac12\lVert w-w'\rVert_1.
+\end{equation}
+
+For uniform weights on two $k$-element neighbourhoods $A,A'\subseteq I$,
+\[
+ \operatorname{Ov}(w,w')=\frac{|A\cap A'|}{k},\qquad
+ \lVert w-w'\rVert_1=\frac{|A\mathbin{\triangle}A'|}{k}.
+\]
+Thus the analytic stability question for $k$-nearest neighbours reduces
+exactly to the fraction of neighbours exchanged by a labelled-sample
+replacement.  For tree and forest estimators, the analogous object is shared
+normalized leaf mass.  These representations suggest concrete combinatorial
+routes for verifying adaptive stability.
+
+\section{Top-k response selection}
+
+We now isolate why replacement stability in a quadratic sense is not enough.
+Fix a query point $x$.  Among its $m_n$ nearest observations, retain the
+$k_n$ largest responses and average them.  Equivalently, the attainable
+weights are uniform measures on $k_n$-subsets of an $m_n$-point local pool.
+
+\begin{proposition}[Top-$k$ Gaussian adversary]\label{prop:topk}
+Let $Y_i=\varepsilon_i$ with independent $N(0,\sigma^2)$ noise.  Take
+$m_n=k_n^2$, with $k_n\to\infty$ and $m_n/n\to0$.  The top-$k_n$ local
+selector is localized, normalized and nonnegative, satisfies
+$\max_iW_{n,i}=1/k_n\to0$, and its selected-average functional has Gaussian
+variance at most $\sigma^2/k_n$.  Nevertheless,
+\[
+ \E\,\whm_n(x)\asymp
+ \sigma\sqrt{2\log(m_n/k_n)}
+ =\sigma\sqrt{2\log k_n}\longrightarrow\infty.
+\]
+Consequently localization, vanishing maximum weight, and vanishing quadratic
+fluctuation do not imply consistency.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+The mean of the $k$ largest coordinates is the maximum, over all $k$-subsets,
+of their uniform averages.  It is therefore $1/\sqrt{k}$-Lipschitz in
+Euclidean norm, and Gaussian Poincar\'e gives variance at most
+$\sigma^2/k$.  Standard Gaussian order-statistic estimates place the average
+of the top $k$ among $m$ observations at
+$\sigma\sqrt{2\log(m/k)}$ to first order when $k/m\to0$.  For divergence
+alone, take the threshold $\sigma\sqrt{\log k}$: among $k^2$ observations the
+expected number exceeding it is much larger than $k$, and a binomial tail
+bound completes the argument.
+\end{proof}
+
+This example saturates the local budget: since
+$|\mathcal W_n|=\binom{m_n}{k_n}$,
+\[
+ \max_iW_{n,i}\log|\mathcal W_n|
+ \asymp \log(m_n/k_n),
+\]
+which diverges.  Bounded noise caps the numerical divergence but does not in
+general remove selection bias: choosing the largest bounded noises can still
+converge to a nonzero upper endpoint.  What boundedness removes is the
+unbounded tail amplification.
+
+\subsection{The complete uniform subset family}
+
+The preceding selector is governed by a finite family whose geometry and
+entropy can be computed exactly.  Let $I$ be a finite set of cardinality $m$,
+let $1\leq k\leq m$, and define
+\[
+ \mathcal W_{m,k}
+ =\left\{w_S:S\subseteq I,\ |S|=k\right\},\qquad
+ w_S(i)=\frac{\mathbf 1_{\{i\in S\}}}{k}.
+\]
+
+\begin{theorem}[Exact uniform-$k$ family bound]\label{thm:uniform-k}
+The family $\mathcal W_{m,k}$ has cardinality $\binom{m}{k}$, and every
+$w_S\in\mathcal W_{m,k}$ satisfies
+\[
+ \sum_{i\in I}w_S(i)=1,\qquad
+ \max_{i\in I}w_S(i)=\frac1k,\qquad
+ \sum_{i\in I}w_S(i)^2=\frac1k.
+\]
+If $(\varepsilon_i)_{i\in I}$ are independent, centred, and
+$K$-sub-Gaussian, then
+\begin{equation}\label{eq:exact-topk-rate}
+ \E\max_{|S|=k}\frac1k\sum_{i\in S}\varepsilon_i
+ \leq K\sqrt{\frac{2\log\binom{m}{k}}{k}}
+ \leq K\sqrt{2\log\!\left(\frac{em}{k}\right)}.
+\end{equation}
+At $k=m$, the first bound in \eqref{eq:exact-topk-rate} is exactly zero.
+The entropy-simplified second bound is generally looser near this endpoint.
+\end{theorem}
+
+\begin{proof}
+There are $\binom{m}{k}$ subsets of cardinality $k$, and the three weight
+identities follow directly from the definition.  Apply the one-sided
+finite-class inequality to the weighted sums, whose common sub-Gaussian
+variance proxy is $K^2/k$.  Finally use the standard estimate
+\[
+ \binom{m}{k}\leq\left(\frac{em}{k}\right)^k,
+\]
+take logarithms, and use monotonicity of the square root.  The Lean proof of
+the binomial estimate derives it from Mathlib's factorial and exponential
+bounds rather than importing it as an additional assumption.  When $k=m$,
+$\binom{m}{m}=1$, so the logarithmic term vanishes.
+\end{proof}
+
+The exact combinatorial form matters.  It interpolates between the
+single-coordinate maximum ($k=1$) and a singleton family ($k=m$), whereas the
+coarser entropy form in \eqref{eq:exact-topk-rate} does not recover the latter
+endpoint.
+
+\subsection{Exact cap and Kish adversaries}\label{sec:cap-kish}
+
+Let $y_{[1]}\geq\cdots\geq y_{[m]}$ denote the decreasing rearrangement of
+$y_1,\ldots,y_m$.  Consider the two response-adaptive envelopes
+\begin{align*}
+ C_{m,k}(y)
+ &=\sup\left\{\sum_{i=1}^m w_i y_i:
+       w_i\geq0,\ \sum_iw_i=1,\ \max_iw_i\leq1/k\right\},\\
+ Q_{m,k}(y)
+ &=\sup\left\{\sum_{i=1}^m w_i y_i:
+       w_i\geq0,\ \sum_iw_i=1,\ \sum_iw_i^2\leq1/k\right\}.
+\end{align*}
+The first fixes a reciprocal maximum-weight scale; the second imposes Kish
+effective sample size at least $k$.
+
+\begin{theorem}[Capped-simplex optimizer]\label{thm:capped-simplex}
+For every $y\in\R^m$ and $1\leq k\leq m$,
+\[
+ C_{m,k}(y)=\frac1k\sum_{j=1}^k y_{[j]}.
+\]
+The value is attained by uniform weights on any set of $k$ largest
+coordinates.  The statement remains valid with ties and negative responses.
+\end{theorem}
+
+\begin{proof}
+Put $a=y_{[k]}$ and let $S$ contain indices of $k$ largest coordinates.  For
+every feasible $w$,
+\[
+ \sum_iw_i y_i
+ =a+\sum_iw_i(y_i-a)
+ \leq a+\sum_{i\in S}\frac1k(y_i-a)
+ =\frac1k\sum_{j=1}^k y_{[j]}.
+\]
+Indeed, the terms outside $S$ are nonpositive and the remaining coefficients
+are bounded by $1/k$.  Uniform weights on $S$ give equality.
+\end{proof}
+
+This finite optimizer is the empirical form of the classical dual
+representation of Expected Shortfall; we do not claim that identity as new
+\cite{acerbi2002coherence}.  It nevertheless has a sharp consequence for
+response-adaptive learning.  For a distribution function $F$ and
+$\alpha\in(0,1]$, write
+\[
+ U_\alpha(F)=\frac1\alpha\int_{1-\alpha}^1F^{-1}(u)\,du.
+\]
+If $Y_1,Y_2,\ldots$ are i.i.d. and bounded and $k_m/m\to\alpha$, the strong
+law for linear functions of order statistics \cite{vanzwet1980} gives
+\begin{equation}\label{eq:tail-mean-limit}
+ C_{m,k_m}(Y_1,\ldots,Y_m)\longrightarrow U_\alpha(F)
+ \quad\text{almost surely and in }L^2.
+\end{equation}
+The $L^2$ conclusion follows from boundedness and dominated convergence.
+Thus a fixed cap fraction targets an upper-tail mean, not the regression
+mean.
+
+For Bernoulli responses, both envelopes have exact elementary forms.
+
+\begin{theorem}[Exact Bernoulli cap/Kish phase diagram]
+\label{thm:cap-kish-bernoulli}
+Let $b_i\in\{0,1\}$, $N=\sum_{i=1}^m b_i$, $1\leq k\leq m$, and $p\in[0,1]$.
+Then
+\begin{align}
+ C_{m,k}(b-p)
+ &=\frac{\min\{N,k\}}{k}-p,\label{eq:cap-bernoulli-exact}\\
+ Q_{m,k}(b-p)
+ &=\min\!\left\{1,
+   \frac{N+\sqrt{N(m-N)(m-k)/k}}{m}\right\}-p.
+ \label{eq:kish-bernoulli-exact}
+\end{align}
+Consequently, if the $b_i$ are i.i.d. Bernoulli$(p)$ with $0<p<1$ and
+$k_m/m\to\alpha\in(0,1]$, then the two centred optima converge almost surely
+and in $L^2$ to constants with biases
+\begin{align}
+ B_{\rm cap}(p,\alpha)
+ &=\min\{1,p/\alpha\}-p,\label{eq:cap-phase}\\
+ B_{\rm Kish}(p,\alpha)
+ &=\min\!\left\{1-p,
+      \sqrt{\frac{p(1-p)(1-\alpha)}{\alpha}}\right\}.
+ \label{eq:kish-phase}
+\end{align}
+Their limiting squared risks are $B_{\rm cap}(p,\alpha)^2$ and
+$B_{\rm Kish}(p,\alpha)^2$.  Both are positive for every fixed
+$\alpha<1$, and both vanish at $\alpha=1$.
+\end{theorem}
+
+\begin{proof}
+The cap identity follows from \cref{thm:capped-simplex}.  For the Kish
+identity, let $q=\sum_{i:b_i=1}w_i$ be the total weight placed on the $N$
+ones.  When $0<N<m$, Cauchy--Schwarz gives
+\[
+ \sum_iw_i^2\geq\frac{q^2}{N}+\frac{(1-q)^2}{m-N}.
+\]
+Conversely, equality is attained by assigning $q/N$ to every one and
+$(1-q)/(m-N)$ to every zero.  Solving the resulting quadratic inequality and
+using $0\leq q\leq1$ yields
+\[
+ q_{\max}=\min\!\left\{1,
+   \frac{N+\sqrt{N(m-N)(m-k)/k}}{m}\right\}.
+\]
+The cases $N=0$ and $N=m$ follow directly and agree with the same formula.
+Subtracting the constant $p\sum_iw_i=p$ proves
+\eqref{eq:kish-bernoulli-exact}.  Finally, the strong law gives $N/m\to p$;
+the continuous mapping theorem and $k_m/m\to\alpha>0$ give
+\eqref{eq:cap-phase} and \eqref{eq:kish-phase}.  The optima are bounded, so dominated
+convergence gives convergence of their first two moments.
+\end{proof}
+
+For $p=1/2$, the comparison is especially transparent:
+\[
+ B_{\rm cap}=B_{\rm Kish}=\frac12\quad(0<\alpha\leq1/2),
+\]
+whereas for $1/2<\alpha\leq1$,
+\[
+ B_{\rm cap}=\frac{1-\alpha}{2\alpha},\qquad
+ B_{\rm Kish}=\frac12\sqrt{\frac{1-\alpha}{\alpha}}.
+\]
+Thus, near the honest endpoint, the worst cap-constrained risk is quadratic
+in $1-\alpha$, while the worst Kish-constrained risk is linear.  The latter
+constraint is exactly a Pearson-$\chi^2$ ball around uniform empirical
+weights, since
+\[
+ \chi^2(w\,\|\,\mathrm{Unif}_m)
+ =m\sum_iw_i^2-1\leq \frac{m}{k}-1.
+\]
+This geometry is familiar from distributionally robust optimization
+\cite{duchi2019}.  What is specific here is the statistical interpretation:
+when labels choose the local weights, even a Kish size proportional to the
+entire local pool is insufficient unless that proportion tends to one.
+
+\begin{proposition}[Threshold counts and the correct converse]
+\label{prop:threshold-count}
+For arbitrary $x\in\R^I$ and $a\in\R$,
+\[
+ \#\{i\in I:x_i\geq a\}\geq k
+ \quad\Longrightarrow\quad
+ \max_{|S|=k}\frac1k\sum_{i\in S}x_i\geq a.
+\]
+Conversely, if the maximum is at least $a$, then at least one coordinate
+satisfies $x_i\geq a$.  In general it does not follow that $k$ coordinates
+cross $a$.
+\end{proposition}
+
+\begin{proof}
+For the forward implication, choose any $k$ coordinates above the threshold
+and average them.  For the converse, if every coordinate were strictly below
+$a$, every nonempty $k$-subset average would also be strictly below $a$.
+The stronger converse fails already for $I=\{1,2\}$, $k=2$, $x=(2,0)$, and
+$a=1$: the unique two-point average equals $1$, but only one coordinate is at
+least $1$.
+\end{proof}
+
+This proposition is deliberately deterministic.  A probabilistic lower bound
+for the top-$k$ selector additionally requires an i.i.d. hypothesis and a
+lower-tail estimate for the exceedance count.  Neither ingredient is hidden
+inside \cref{prop:threshold-count}.
+
+\section{Finite families and sub-Gaussian noise}
+
+Let $\Dn^{(j)}$ replace observation $j$ by an independent copy, and let
+$W^{(j)}(x)$ be the resulting weights.  Taking expectations in
+\cref{eq:single} suggests tracking
+\[
+ \Delta_{n,j}=\E\left[\lVert W(X;\Dn)-W^{(j)}(X;\Dn^{(j)})\rVert_1\right].
+\]
+The deterministic result proves that $\Delta_{n,j}$ controls perturbations of
+the fitted value, but \cref{prop:topk} rules out an $L^2$-stability-only
+principle.  The first sharp probabilistic statement does not require a new
+conjecture.  We use the convention
+$\E e^{\lambda\varepsilon_i}\leq e^{K^2\lambda^2/2}$.
+
+\begin{proposition}[Finite-family adaptive-noise bound]\label{prop:finite}
+Condition on the features.  Let $\varepsilon_1,\ldots,\varepsilon_n$ be
+independent, centred, $K$-sub-Gaussian variables, where $K>0$, and let
+$\mathcal W\subset\R^n$ be a finite nonempty deterministic family.  Put
+$r^2=\max_{w\in\mathcal W}\lVert w\rVert_2^2$.  If $r>0$, then, for every
+$t\geq0$,
+\[
+\Pr\!\left\{\sup_{w\in\mathcal W}|\langle w,\varepsilon\rangle|
+       \geq t\mid X\right\}
+ \leq 2|\mathcal W|\exp\!\left(-\frac{t^2}{2K^2r^2}\right).
+\]
+Moreover, the symmetrized finite-class argument gives the sharper first-moment
+bound
+\[
+ \E\!\left[\sup_{w\in\mathcal W}
+       |\langle w,\varepsilon\rangle|\mid X\right]
+ \leq Kr\sqrt{2\log(2|\mathcal W|)}.
+\]
+Consequently
+\[
+ \E\!\left[\sup_{w\in\mathcal W}
+       |\langle w,\varepsilon\rangle|^2\mid X\right]
+ \leq 2K^2r^2\bigl(1+\log(2|\mathcal W|)\bigr).
+\]
+If $r=0$, every member of $\mathcal W$ is zero and the three suprema above
+vanish almost surely, so the moment conclusions remain valid.
+\end{proposition}
+
+\begin{proof}
+For fixed $w$, independence and the MGF assumption give
+$\E e^{\lambda\langle w,\varepsilon\rangle}
+ \leq e^{K^2\lambda^2\lVert w\rVert_2^2/2}$.  Chernoff's method, applied to
+both signs, followed by a union bound proves the tail inequality
+\cite{boucheron2013}.  Applying the one-sided Massart inequality to the
+symmetrized family $\{w,-w:w\in\mathcal W\}$ proves the first-moment bound.
+Integrating
+$\Pr\{Z^2\geq s\}$ and splitting at
+$s_0=2K^2r^2\log(2|\mathcal W|)$ proves the displayed second-moment bound.
+\end{proof}
+
+Thus the noise term vanishes whenever the budget in
+\cref{eq:local-budget} vanishes.  This is one component of consistency, not a
+complete characterization: localization, coverage, and approximation still
+have to control the regression-signal term.  Moreover, cardinality can be very
+loose when many attainable weights are nearly identical.
+
+The preceding proposition nevertheless gives a useful positive statement for
+response-dependent recursive partitions.  Fix a query $x$.  Conditional on
+$X_1,\ldots,X_n$, let $\mathcal C_n(x)$ be a finite, feature-measurable family
+of nonempty candidate cells containing $x$.  For $C\in\mathcal C_n(x)$, let
+$w^C$ be uniform on the observations falling in $C$.  A selector
+$\widehat C_n(x)$ may inspect the full labelled sample.
+
+\begin{theorem}[Adaptive partition budget]\label{thm:partition-budget}
+Suppose every candidate cell contains at least $k_n\geq1$ observations and
+the conditional noises are independent, centred, and $K$-sub-Gaussian for
+some $K>0$.  Put
+\[
+ B_n(x)=\sum_{i=1}^n w_i^{\widehat C_n(x)}
+              \{m(X_i)-m(x)\}.
+\]
+If $|\mathcal C_n(x)|\leq q_n^{2d_n}$ with $q_n\geq1$, then
+\begin{equation}\label{eq:partition-risk}
+\begin{aligned}
+ \E\!\left[(\whm_{\Dn}(x)-m(x))^2\mid X_1,\ldots,X_n\right]
+ &\leq 2\E[B_n(x)^2\mid X_1,\ldots,X_n]\\
+ &\quad+\frac{4K^2}{k_n}
+   \{1+\log2+2d_n\log q_n\}.
+\end{aligned}
+\end{equation}
+Consequently, if
+\[
+ \E B_n(x)^2\longrightarrow0,\qquad
+ \frac1{k_n}\longrightarrow0,\qquad
+ \frac{d_n\log q_n}{k_n}\longrightarrow0,
+\]
+then $\whm_{\Dn}(x)$ is pointwise $L^2$-consistent.  If in addition
+$d_n\leq C L_n$, it is enough to replace the last condition by
+$L_n\log q_n/k_n\to0$.  In particular, for
+$L_n=\log(n/k_n)$ this gives the sufficient balanced-depth rate
+\begin{equation}\label{eq:balanced-rate}
+ \frac{\log(n/k_n)\log q_n}{k_n}\longrightarrow0.
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Uniform weighting and the minimum leaf count give
+$\lVert w^C\rVert_2^2=1/N_C\leq1/k_n$.  The selected noise average is bounded
+in absolute value by the supremum over $\mathcal C_n(x)$, so
+\cref{prop:finite} and
+$\log(2|\mathcal C_n(x)|)\leq\log2+2d_n\log q_n$ yield its conditional second
+moment bound.  The decomposition
+\[
+ \whm_{\Dn}(x)-m(x)=B_n(x)
+ +\sum_iw_i^{\widehat C_n(x)}\varepsilon_i
+\]
+and $(a+b)^2\leq2a^2+2b^2$ prove \eqref{eq:partition-risk}.  The two
+asymptotic conclusions follow by squeezing.
+\end{proof}
+
+For axis-aligned recursive splitting at thresholds drawn from observed
+coordinate values, a safe envelope is the family of boxes whose boundary
+choices come from those thresholds.  A depth-$d_n$ path uses at most $2d_n$
+endpoint choices, and one may take, for example, $q_n=2np_n+1$.  Hence
+$\log q_n\asymp\log(np_n)$ when $np_n\to\infty$.  This is an envelope, not an
+assertion that every such box is reachable by greedy CART.  Conversely, the
+minimum leaf count alone does not imply
+$d_n\lesssim\log(n/k_n)$: an unbalanced tree can be much deeper.  Thus
+\eqref{eq:balanced-rate} requires an explicit depth or balance assumption.
+
+We now prove the signal condition rather than leave it as an informal
+approximation premise.  Equip the feature space $\mathcal X$ with a metric
+$\rho$.  For a bounded regression function $m:\mathcal X\to\R$, put
+\[
+ M=\sup_{z\in\mathcal X}|m(z)|,
+ \qquad
+ \omega_m(x,\delta)
+ =\sup_{\rho(z,x)\leq\delta}|m(z)-m(x)|.
+\]
+
+\begin{proposition}[Bias control from shrinking selected cells]
+\label{prop:shrinking-bias}
+Suppose every candidate cell contains $x$, and let
+$D_n(x)=\operatorname{diam}(\widehat C_n(x))$.  Then, for every $\delta>0$,
+\begin{equation}\label{eq:shrinking-bias}
+ \E B_n(x)^2
+ \leq \omega_m(x,\delta)^2
+      +4M^2\Pr\{D_n(x)>\delta\}.
+\end{equation}
+Consequently, if $m$ is continuous at $x$ and $D_n(x)\to0$ in probability,
+then $\E B_n(x)^2\to0$.
+\end{proposition}
+
+\begin{proof}
+On $\{D_n(x)\leq\delta\}$, every observation receiving positive weight lies
+in $\widehat C_n(x)$ and is at distance at most $\delta$ from $x$, because
+$x\in\widehat C_n(x)$.  Nonnegativity and normalization of the leaf weights
+therefore give $|B_n(x)|\leq\omega_m(x,\delta)$.  On the complementary event,
+$|B_n(x)|\leq2M$.  Squaring on the two events and taking expectations proves
+\eqref{eq:shrinking-bias}.  Given $\eta>0$, continuity at $x$ supplies
+$\delta>0$ with $\omega_m(x,\delta)^2\leq\eta$; convergence in probability of
+$D_n(x)$ then makes the second term tend to zero.
+\end{proof}
+
+\begin{corollary}[Consistency under selected-cell shrinkage]
+\label{cor:partition-consistency}
+Retain the assumptions of the preceding theorem.  Assume also that $m$ is
+bounded and continuous at $x$, and that
+$\operatorname{diam}(\widehat C_n(x))\to0$ in probability.  If
+\[
+ k_n\longrightarrow\infty,
+ \qquad
+ \frac{d_n\log q_n}{k_n}\longrightarrow0,
+\]
+then
+\[
+ \E\bigl[(\whm_{\Dn}(x)-m(x))^2\bigr]\longrightarrow0.
+\]
+Under $d_n\leq C\log(n/k_n)$, it suffices instead that
+\[
+ \frac{\log(n/k_n)\log q_n}{k_n}\longrightarrow0.
+\]
+\end{corollary}
+
+\begin{proof}
+Proposition~\ref{prop:shrinking-bias} gives $\E B_n(x)^2\to0$.  Take
+expectations in \eqref{eq:partition-risk} and apply
+\cref{thm:partition-budget}; the balanced-depth statement follows from the
+same theorem.
+\end{proof}
+
+This is a pointwise theorem.  Appropriate coverage and boundary conditions
+are still needed for an integrated or uniform result.  More importantly, the
+corollary assumes selected-cell shrinkage and does not establish it for greedy
+CART.  That geometry problem is separate from the response-adaptivity budget
+in \eqref{eq:partition-risk}.
+
+\section{Response-selection complexity}
+
+There are two different widths.  For a nonempty finite
+$\mathcal W\subset\R^n$, define the one-sided \emph{optimism width}
+\[
+ \gamma(\mathcal W)=\E_g\max_{w\in\mathcal W}\langle w,g\rangle,
+ \qquad g\sim N(0,I_n).
+\]
+It is translation invariant in expectation: for every deterministic $w_0$,
+\[
+ \gamma(\mathcal W)
+ =\E_g\max_{w\in\mathcal W}\langle w-w_0,g\rangle.
+\]
+Thus a singleton family has zero optimism width.  The following observation
+turns this from a heuristic into an exact selection law.
+
+\begin{proposition}[Gaussian selection law]\label{prop:width-law}
+Let $A(g)$ be a measurable selector taking values in $\mathcal W$, let
+$r^2=\max_{w\in\mathcal W}\lVert w\rVert_2^2$, and put
+$f(g)=\max_{w\in\mathcal W}\langle w,g\rangle$.  Then
+\[
+ \E\langle A(g),g\rangle\leq\gamma(\mathcal W).
+\]
+Equality holds when $A(g)$ is an argmax (with deterministic tie-breaking), and
+in that case
+\begin{equation}\label{eq:width-risk}
+ \gamma(\mathcal W)^2
+ \leq \E f(g)^2
+ \leq \gamma(\mathcal W)^2+r^2.
+\end{equation}
+For noise $\varepsilon=\sigma g$, multiply the first display by $\sigma$ and
+\cref{eq:width-risk} by $\sigma^2$.
+\end{proposition}
+
+\begin{proof}
+The pointwise selector inequality is
+$\langle A(g),g\rangle\leq f(g)$, with equality for an argmax.  Jensen gives
+the lower bound in \cref{eq:width-risk}.  The maximum of linear functionals
+whose Euclidean norms are at most $r$ is $r$-Lipschitz, so Gaussian
+Poincar\'e gives $\operatorname{Var}f(g)\leq r^2$ and hence the upper bound
+\cite{chatterjee2014}.
+Translation invariance follows by subtracting $\langle w_0,g\rangle$ inside
+the maximum and using its zero expectation.
+\end{proof}
+
+\begin{corollary}[Exact Gaussian boundary]\label{cor:exact-gaussian}
+For each $n$, let $\mathcal W_n\subset\R^{d_n}$ be finite and nonempty, and
+write
+\[
+ f_n(g)=\max_{w\in\mathcal W_n}\langle w,g\rangle,
+ \qquad
+ \gamma_n=\E f_n(g),
+ \qquad
+ r_n^2=\max_{w\in\mathcal W_n}\lVert w\rVert_2^2,
+\]
+where $g\sim N(0,I_{d_n})$.  If $r_n^2\to0$, then
+\[
+ \E f_n(g)^2\longrightarrow0
+ \quad\Longleftrightarrow\quad
+ \gamma_n\longrightarrow0.
+\]
+If, moreover, every $w\in\mathcal W_n$ is nonnegative and normalized and
+$M_n=\max_{w\in\mathcal W_n}\max_iw_i$, then $r_n^2\leq M_n$.
+Consequently, under $M_n\to0$, the vanishing of $\gamma_n$ is the exact
+additional condition for the pure-noise risk of the Gaussian argmax selector
+to vanish.
+\end{corollary}
+
+\begin{proof}
+By \cref{eq:width-risk},
+\[
+  \gamma_n^2\leq \E f_n(g)^2\leq\gamma_n^2+r_n^2.
+\]
+Also $\gamma_n\geq0$, since the expectation of a maximum is at least the
+maximum of the expectations.  The equivalence follows by squeezing.  For
+normalized nonnegative $w$,
+$\lVert w\rVert_2^2=\sum_iw_i^2\leq(\max_iw_i)\sum_iw_i=\max_iw_i$.
+\end{proof}
+
+This yields a clean exchange rate for extremal selectors: $r^2$ is the
+quadratic-weight/Kish fluctuation scale, whereas $\gamma^2$ is the squared
+response-selection optimism.  The top-$k$ rule is precisely an argmax over
+uniform $k$-subset weights.  There $r^2=1/k$ vanishes while $\gamma^2$ grows
+like $2\log(m/k)$, explaining in one formula how concentration and
+inconsistency coexist.  Massart's finite-class argument \cite{boucheron2013}
+gives $\gamma(\mathcal W)\leq r\sqrt{2\log|\mathcal W|}$.
+
+Absolute noise and risk require a two-sided quantity.  For a reference weight
+$w_0$ chosen without seeing the estimation noises, define
+\begin{equation}\label{eq:width}
+ \Gamma(\mathcal W;w_0)
+ =\E_g\sup_{w\in\mathcal W}|\langle w-w_0,g\rangle|,
+ \qquad g\sim N(0,I_n).
+\end{equation}
+The baseline matters.  A singleton honest family has zero selection width,
+while its ordinary sampling noise remains of order $\lVert w_0\rVert_2$.
+For Gaussian noise, triangle inequality gives the natural decomposition scale
+\[
+ \E\sup_{w\in\mathcal W}|\langle w,\varepsilon\rangle|
+ \leq \sigma\sqrt{2/\pi}\,\lVert w_0\rVert_2
+      +\sigma\Gamma(\mathcal W;w_0).
+\]
+The two-sided finite-class argument recovers
+$\Gamma(\mathcal W;w_0)\lesssim
+ \sup_w\lVert w-w_0\rVert_2\sqrt{\log(2|\mathcal W|)}$,
+but the width also distinguishes large families whose elements are strongly
+correlated.
+
+Beyond max-selectors, a natural objective is to identify geometric and
+measurability conditions under which a vanishing honest scale together with a
+vanishing local selection width is sufficient for consistency.  The converse
+in \cref{cor:exact-gaussian} is specific to Gaussian argmax selection; a
+corresponding result for general selectors or general noise is open.  Sudakov
+minoration and Dudley chaining suggest how such questions may be related to
+metric entropy.  We use these results only as guidance \cite{talagrand2014}.
+
+A direct quantity such as $I(W;\varepsilon\mid X)$ is generally unsuitable
+for a continuously valued deterministic weight rule: it can be infinite.
+Information-theoretic control of selection bias is available for general
+adaptive analyses \cite{russo2016}; in the present setting, two possible
+alternatives are finite quantization and the supersample
+conditional-mutual-information framework of Steinke and Zakynthinou
+\cite{steinke2020}.  Whether either gives a useful interpolation between
+honesty and Gaussian width here remains open.
+
+\section{A bounded-noise inconsistency result}
+
+The entropy upper bound is not merely an artefact of Gaussian tails.  A sparse
+bounded distribution already lets a response-adaptive selector defeat the
+usual maximum-weight and Kish conditions.  The constants below are convenient
+and explicit; no optimality is claimed.
+
+\begin{theorem}[Centered-Bernoulli top-$k$ lower bound]
+\label{thm:bernoulli-lower}
+Let $1\leq k$ and $24k\leq m$, put $p=2k/m$, and let
+$B_1,\ldots,B_m$ be independent Bernoulli$(p)$ variables.  Set
+$\varepsilon_i=B_i-p$ and
+\[
+ Z=\max_{S\subseteq\{1,\ldots,m\},\ |S|=k}
+       \frac1k\sum_{i\in S}\varepsilon_i.
+\]
+If $N=\sum_{i=1}^m B_i$, then
+\begin{align}
+ \Pr\{N\geq k\}&\geq \frac{k}{2(2k+1)}\geq\frac16,
+ \label{eq:bernoulli-tail}\\
+ \Pr\{N<k\}&\leq \frac2k,
+ \label{eq:bernoulli-chebyshev}\\
+ \E Z&\geq 1-\frac{2k}{m}-\frac2k,
+ \label{eq:bernoulli-risk}
+ \\
+ \E Z^2&\geq
+ \left(1-\frac{2k}{m}\right)^2\left(1-\frac2k\right).
+ \label{eq:bernoulli-risk-sq}
+\end{align}
+Whenever $1-2k/m-2/k\geq0$, Jensen's inequality also gives
+$\E Z^2\geq(1-2k/m-2/k)^2$.
+In particular, the earlier uniform bounds $\E Z\geq1/12$ and
+$\E Z^2\geq1/144$ remain valid.
+\end{theorem}
+
+\begin{proof}
+Every selected coordinate is at least $-p$, while on $\{N\geq k\}$ one
+can select $k$ coordinates equal to $1-p$.  Hence, pointwise,
+\[
+ Z\geq \mathbf 1_{\{N\geq k\}}-p.
+\]
+The exact first two binomial moments give
+\[
+ \E N=mp=2k,
+ \qquad
+ \E N^2=mp+m(m-1)p^2=(mp)^2+mp(1-p)\leq4k^2+2k.
+\]
+The Paley--Zygmund second-moment argument at half the mean
+\cite{paley1930series} therefore yields
+\[
+ \Pr\{N\geq k\}
+ \geq \frac{(\E N)^2}{4\E N^2}
+ \geq \frac{k}{2(2k+1)}\geq\frac16.
+\]
+The same moments give
+\[
+ \operatorname{Var}(N)=mp(1-p)\leq2k.
+\]
+On $\{N<k\}$ one has $|N-2k|\geq k$; Chebyshev's inequality therefore
+gives \eqref{eq:bernoulli-chebyshev}.  Integrating the pointwise bound yields
+\[
+ \E Z\geq\Pr\{N\geq k\}-p
+ \geq1-\frac2k-\frac{2k}{m}.
+\]
+On $\{N\geq k\}$ one has $Z=1-p$, so
+\[
+ \E Z^2\geq(1-p)^2\Pr\{N\geq k\}
+ \geq(1-p)^2\left(1-\frac2k\right),
+\]
+which is \eqref{eq:bernoulli-risk-sq}; the additional Jensen bound follows
+when the mean lower bound is nonnegative.  Finally, the Paley--Zygmund estimate and
+$p\leq1/12$ recover the two uniform bounds stated at the end of the theorem.
+\end{proof}
+
+\begin{theorem}[Fixed-noise symmetric selector]\label{thm:fixed-noise}
+Let $1\leq k\leq m/4$, and let
+$\varepsilon_1,\ldots,\varepsilon_m$ be independent with
+$\Pr\{\varepsilon_i=1/2\}=\Pr\{\varepsilon_i=-1/2\}=1/2$.  Put
+$N=\#\{i:\varepsilon_i=1/2\}$ and define the permutation-equivariant weights
+\[
+ W_i=
+ \begin{cases}
+   N^{-1}\mathbf 1_{\{\varepsilon_i=1/2\}},&N\geq k,\\[2mm]
+   k^{-1}\mathbf 1_{\{\varepsilon_i=1/2\}}
+   +\dfrac{k-N}{k(m-N)}\mathbf 1_{\{\varepsilon_i=-1/2\}},&N<k.
+ \end{cases}
+\]
+Then $W_i\geq0$, $\sum_iW_i=1$, $\max_iW_i\leq1/k$, and
+$k_{\mathrm{Kish}}(W)\geq k$.  Moreover, the resulting prediction
+$\widetilde Z=\sum_iW_i\varepsilon_i$ is the top-$k$ average and satisfies
+\begin{align}
+ \Pr\{N<k\}&\leq\frac4m,\label{eq:fixed-tail}\\
+ \frac12-\frac4m\leq\E\widetilde Z&\leq\frac12,\label{eq:fixed-mean}\\
+ \frac14\left(1-\frac4m\right)
+ \leq\E\widetilde Z^2&\leq\frac14.\label{eq:fixed-risk}
+\end{align}
+\end{theorem}
+
+\begin{proof}
+The two branches assign equal weights to equal responses, so the rule is
+permutation equivariant.  Direct summation gives normalization.  On
+$\{N\geq k\}$, the nonzero weight is $1/N\leq1/k$; on $\{N<k\}$, the positive
+weight is $1/k$ and the negative weight is at most $1/k$ because $k\leq m$.
+The Kish bound follows from \eqref{eq:kish-cap}.
+
+Here $\E N=m/2$ and $\operatorname{Var}(N)=m/4$.  Since
+$m/2-k\geq m/4$, Chebyshev's inequality gives
+\[
+ \Pr\{N<k\}
+ \leq\frac{m/4}{(m/2-k)^2}\leq\frac4m.
+\]
+The prediction equals $1/2$ on $\{N\geq k\}$ and $N/k-1/2$ otherwise.
+Thus it is exactly the average of the $k$ largest responses and belongs to
+$[-1/2,1/2]$.  The pointwise inequalities
+\[
+ \widetilde Z\geq\frac12-\mathbf 1_{\{N<k\}},
+ \qquad
+ \widetilde Z^2\geq\frac14\mathbf 1_{\{N\geq k\}}
+\]
+give the two lower bounds; the upper bounds follow from
+$\widetilde Z\leq1/2$ and $|\widetilde Z|\leq1/2$.
+\end{proof}
+
+\begin{corollary}[A fixed-distribution local-regression counterexample]
+\label{cor:fixed-regression}
+Let $X$ be uniform on $[0,1]$ and let $Y$ be independent of $X$, with values
+$\pm1/2$ of equal probability.  At the query $x=0$, take the $m_n$ nearest
+sample points and apply the symmetric selector of \cref{thm:fixed-noise} with
+$k_n\to\infty$, $k_n/m_n\to0$, $m_n\to\infty$, and $m_n/n\to0$.  Then the
+regression function is zero, the neighbourhood radius tends to zero in
+probability,
+\[
+ \max_iW_{n,i}\longrightarrow0,
+ \qquad
+ k_{\mathrm{Kish}}(W_n)\longrightarrow\infty,
+\]
+but
+\[
+ \E\whm_{\Dn}(0)\longrightarrow\frac12,
+ \qquad
+ \E\whm_{\Dn}(0)^2\longrightarrow\frac14.
+\]
+\end{corollary}
+
+\begin{proof}
+Conditional on the covariates, the responses in the selected pool remain
+independent Rademacher variables, so \cref{eq:fixed-mean,eq:fixed-risk} applies.
+For completeness, fix $\delta>0$ and let
+$A_n=\#\{i:X_i\leq\delta\}$.  Then $\E A_n=n\delta$ and
+$\operatorname{Var}(A_n)=n\delta(1-\delta)$.  Eventually
+$m_n\leq n\delta/2$, and Chebyshev's inequality gives
+\[
+ \Pr\{\text{the $m_n$th nearest point exceeds }\delta\}
+ \leq\Pr\{A_n<n\delta/2\}
+ \leq\frac{4(1-\delta)}{n\delta}\longrightarrow0.
+\]
+The weight and Kish conclusions follow from \cref{thm:fixed-noise}.
+\end{proof}
+
+\begin{remark}[Novelty boundary]
+The binomial and order-statistic calculations in
+\cref{thm:fixed-noise} are elementary.  The contribution claimed here is the
+explicit combination: a permutation-equivariant weighted-regression rule
+under one fixed distribution, simultaneously satisfying locality, vanishing
+maximum weight, and diverging Kish effective sample size, together with a
+machine-checked finite-dimensional core.  We do not claim that response
+selection bias or the act of averaging the largest observations is new.
+Likewise, Expected Shortfall duality, strong laws for $L$-statistics, and
+$\chi^2$ distributional robustness predate this work.  The candidate-new
+claim is the use of these two robust-expectation geometries to obtain and
+compare exact cap-versus-Kish inconsistency phase diagrams for
+response-adaptive local regression.  Our search found closely related work on
+adaptive bandit means, adaptive weighted averaging, and adaptive covariate
+sampling \cite{shin2021,bhaskara2026,bhattacharjee2025}, but no prior
+statement of this comparison;
+this negative search result is evidence, not a proof of priority.
+\end{remark}
+
+\begin{corollary}[Triangular-array maximal failure]
+\label{cor:bernoulli-inconsistency}
+Consider a sequence of local pools of sizes $m_n$ and top-$k_n$ selectors
+satisfying $k_n\to\infty$, $k_n/m_n\to0$, and $m_n/n\to0$, with the
+centered-Bernoulli noises of \cref{thm:bernoulli-lower} (and hence
+$24k_n\leq m_n$ eventually).  The top-$k$ value functional is permutation
+invariant, and each realization admits uniform $k_n$-subset weights obeying
+\[
+ \max_i W_{n,i}=\frac1{k_n}\longrightarrow0,
+ \qquad
+ k_{\mathrm{Kish}}(W_n)=k_n\longrightarrow\infty,
+ \qquad
+ \frac{m_n}{n}\longrightarrow0,
+\]
+yet at the zero regression function
+\[
+ \E Z_n\longrightarrow1,
+ \qquad
+ \E Z_n^2\longrightarrow1.
+\]
+Since $|Z_n|\leq1$, the limiting risk is the largest value permitted by this
+construction.  Thus these three diagnostics do not by themselves control
+response adaptivity.
+\end{corollary}
+
+Indeed, the lower bound in \eqref{eq:bernoulli-risk} converges to $1$, while
+$Z_n\leq1$; this proves the first convergence.  Jensen's inequality and
+$Z_n^2\leq1$ prove the second.  For example, integer sequences of orders
+$k_n\asymp n^{1/3}$ and $m_n\asymp n^{2/3}$ satisfy the displayed
+asymptotics.  This example shows that some
+control of response-selection complexity is needed even for bounded
+independent noise.  It does not give
+the exact general exchange rate, because it treats the extremal top-$k$
+selector rather than all symmetric local learners.
+
+\subsection{Adaptive bias versus standard degrees of freedom}
+
+Let $Y=\mu+\varepsilon$ with $\varepsilon\sim N(0,\sigma^2I)$, and suppose the
+relevant weak derivatives and integrability conditions hold.  For
+$\whm(x)=\sum_kW_k(x;Y)Y_k$, Gaussian integration by parts yields
+\begin{align}
+ \E\!\left[\sum_i W_i(x;Y)\varepsilon_i\right]
+   &=\sigma^2\sum_i\E[\partial_{Y_i}W_i(x;Y)],
+   \label{eq:stein-bias}
+\end{align}
+Equation \eqref{eq:stein-bias} is the adaptive noise bias.  Equation
+\eqref{eq:stein-bias} is \emph{not} the usual degrees of freedom.  For fitted
+values $\widehat\mu_i(Y)$ at the training points, the standard covariance
+definition is
+\[
+ \operatorname{df}(\widehat\mu)
+ =\sigma^{-2}\sum_{i=1}^n\operatorname{Cov}
+       (Y_i,\widehat\mu_i(Y)),
+\]
+which equals $\sum_i\E[\partial_{Y_i}\widehat\mu_i(Y)]$ under Stein's
+regularity assumptions \cite{stein1981,efron2004}.  A formal treatment of the
+fixed-query bias identity and the training-point covariance trace is left for
+future work.
+
+Finally, symmetry of practical weight rules suggests an exchangeable-pair
+route to concentration without conditional independence.  Its finite-index
+algebra is attractive for formalization, but the concentration theorem remains
+to be developed.
+
+\section{Formal verification in Lean}\label{sec:formal-verification}
+
+The project is compiled with Lean 4.28.0 against Mathlib commit
+\texttt{8f9d9cff6bd728b17a24}\allowbreak
+\texttt{e163c9402775d9e6a365}.  Every formally verified theorem reported here
+was built without \texttt{sorry}, \texttt{admit}, or \texttt{native\_decide},
+and its axiom report contains only the standard logical axioms imported by
+Mathlib.
+
+The formal artifact checks the finite-dimensional weight identities, the
+finite-family sub-Gaussian bounds, the cap and Kish Bernoulli optimizers, the
+bounded-noise counterexamples, and the partition risk implication.  The
+\texttt{ShrinkingCellBias} module additionally checks the oscillation-modulus
+calculus, the two-event inequality \eqref{eq:shrinking-bias}, and an assembled
+version of \cref{cor:partition-consistency} over indexed candidate families,
+selected cells, measurable diameter bounds, and response-dependent selectors.
+Cell shrinkage and the stated integrability conditions remain displayed
+hypotheses; the artifact does not claim that a concrete greedy CART
+implementation satisfies shrinkage or a logarithmic depth bound.  Gaussian Poincar\'e, the
+Expected Shortfall strong law, and the prospective Dudley and Sudakov steps
+remain conventional literature inputs.  A declaration-level coverage table,
+the complete axiom audit, and build instructions accompany the electronic
+supplement.  The shorter account here is intentional: kernel checking is
+supporting evidence, not a substitute for the statistical argument.
+
+\iffalse
+
+The deterministic module proves the replacement calculus, overlap identity,
+the universal $\ell^1\leq2$ bound for probability weights, the predictor
+perturbation bound, the extremal-selector threshold lemma, the Kish cap
+$\sum_iw_i^2\leq M$, its rigid equality characterization
+$w_i\in\{0,M\}$, and baseline translation.  The probabilistic modules then
+prove the weighted-sum MGF and one- and two-sided tails, finite-union tails,
+finite-supremum measurability and integrability, and the following principal
+results:
+\begin{sloppypar}
+\begin{itemize}
+  \item \nolinkurl{weightedPredictor},
+        \nolinkurl{weightedPredictor_sub_eq},
+        \nolinkurl{abs_replacement_le_of_bounded}, and
+        \nolinkurl{abs_single_replacement_le_of_bounded}: the predictor
+        definition, exact two-channel decomposition, bounded-response
+        replacement inequality, and its single-coordinate specialization
+        \cref{eq:single}.  The last theorem explicitly requires
+        \texttt{DecidableEq} on the finite index type.
+  \item \nolinkurl{integral_finsetSup'_le_sqrt} and
+        \nolinkurl{integral_finsetSup'_le_sigma_mul_sqrt}: the exact
+        finite-class bound $\E\max_{j\in W}X_j\leq
+        \sigma\sqrt{2\log|W|}$, with the degenerate proxy and singleton cases;
+  \item \nolinkurl{integral_finsetSup'_weightedSum_le} and\newline
+        \nolinkurl{integral_finsetSup'_weightedSum_le_of_cap}: the radius
+        and maximum-weight specializations;
+  \item \nolinkurl{integral_sq_le_of_gaussian_tail}: the layer-cake lemma
+        $\E Z^2\leq2v(1+\log A)$ from
+        $\Pr\{Z\geq t\}\leq A e^{-t^2/(2v)}$;
+  \item \nolinkurl{integral_sq_finsetSup'_abs_weightedSum_le}: the complete
+        second-moment inequality in \cref{prop:finite}.
+  \item \nolinkurl{integral_finsetSup'_abs_weightedSum_le}: the strictly
+        sharper two-sided first-moment bound obtained from the symmetrized
+        family, without the layer-cake additive $1$.
+  \item \nolinkurl{sum_sq_topK_weights} and
+        \nolinkurl{integral_finsetSup'_topK_le}: the exact squared radius
+        $1/k$ for uniform $k$-subset weights and the induced
+        $K\sqrt{2\log|W|/k}$ expectation bound.
+  \item \nolinkurl{card_kSubsets},
+        \nolinkurl{sum_uniformSubsetWeight},
+        \nolinkurl{sup'_uniformSubsetWeight}, and
+        \nolinkurl{sum_sq_uniformSubsetWeight}: the complete uniform
+        $k$-subset family, its cardinality $\binom{m}{k}$, normalization,
+        maximal coordinate, and exact squared radius.
+  \item \nolinkurl{integral_finsetSup'_kSubsets_le},
+        \nolinkurl{choose_le_exp_mul_div_pow},
+        \nolinkurl{log_choose_le}, and
+        \nolinkurl{integral_finsetSup'_kSubsets_le_entropy}: the exact
+        combinatorial rate and its $K\sqrt{2\log(em/k)}$ simplification.
+  \item \nolinkurl{le_sup'_kSubsets_of_le_card_filter} and
+        \nolinkurl{exists_le_of_le_sup'_kSubsets}: the threshold-count
+        implication and its correct one-coordinate converse; and
+        \nolinkurl{exists_le_sup'_kSubsets_card_filter_lt}: the explicit
+        counterexample to the naive $k$-coordinate converse.
+  \item \nolinkurl{paleyZygmund_half},
+        \nolinkurl{measureReal_count_ge_k_ge_inv_six},
+        \nolinkurl{integral_topKValue_ge}, and
+        \nolinkurl{integral_sq_topKValue_ge}: a direct second-moment proof of
+        \cref{eq:bernoulli-tail,eq:bernoulli-risk} from independent bits.
+  \item \nolinkurl{integral_topKValue_bernoulli_ge} and
+        \nolinkurl{integral_sq_topKValue_bernoulli_ge}: the concrete product
+        Bernoulli-space instantiation; and
+        \nolinkurl{topK_inconsistent_sequence}: the sequence-level locality,
+        maximum-weight, Kish-size, and nonvanishing-risk statement.
+  \item \nolinkurl{measureReal_count_lt_k_le},
+        \nolinkurl{integral_topKValue_ge_one_sub_sub}, and
+        \nolinkurl{integral_sq_topKValue_ge_mul}: the Chebyshev sharpening
+        \[
+          \Pr\{N<k\}\leq 2/k,\qquad
+          \E Z\geq1-p-2/k,\qquad
+          \E Z^2\geq(1-p)^2(1-2/k);
+        \]
+        \nolinkurl{integral_topKValue_le_one_sub} and
+        \nolinkurl{integral_sq_topKValue_le_one}: the matching bounds used
+        for squeezing.
+  \item \nolinkurl{topK_maximal_inconsistency_sequence} and
+        \nolinkurl{topK_maximal_inconsistency_bernoulli_sequence}: the
+        abstract and concrete product-Bernoulli sequence theorems proving
+        $\E Z_n\to1$ and $\E Z_n^2\to1$ together with the weight and locality
+        diagnostics.
+  \item \nolinkurl{symTopKWeight_nonneg},
+        \nolinkurl{sum_symTopKWeight},
+        \nolinkurl{symTopKWeight_le_inv}, and
+        \nolinkurl{symTopKWeight_comp_equiv}: nonnegativity, normalization,
+        the $1/k$ coordinate cap, and relabeling equivariance of the symmetric
+        fractional selector in \cref{thm:fixed-noise};
+        \nolinkurl{sum_sq_symTopKWeight_le} and
+        \nolinkurl{le_kishESS_symTopKWeight}: its quadratic-mass and Kish-size
+        bounds.
+  \item \nolinkurl{weightedPredictor_symTopKWeight_eq_topKValue}: the exact
+        identification of the fractional weighted predictor with the top-$k$
+        value; \nolinkurl{measureReal_count_lt_k_le_four_div},
+        \nolinkurl{le_integral_selector}, and
+        \nolinkurl{le_integral_sq_selector}: the fixed Bernoulli$(1/2)$
+        probability, expectation, and risk lower bounds; and
+        \nolinkurl{fixedLaw_topK_inconsistent_sequence}: the fixed-law limits
+        $\E Z_n\to1/2$ and $\E Z_n^2\to1/4$, together with vanishing maximal
+        weight and diverging Kish effective sample size.
+  \item \nolinkurl{tendsto_zero_iff_of_sq_sandwich} and
+        \nolinkurl{tendsto_zero_iff_of_sq_sandwich_forall}: the exact
+        sequence-level boundary
+        $R_n\to0\Longleftrightarrow\gamma_n\to0$ under
+        $\gamma_n^2\leq R_n\leq\gamma_n^2+r_n^2$, $r_n\to0$, and
+        $\gamma_n\geq0$; and
+        \nolinkurl{not_tendsto_zero_of_eventually_width_ge}: the quantitative
+        obstruction when $\gamma_n$ is eventually bounded below by a positive
+        constant.
+  \item \nolinkurl{sum_sq_le_sup'_weight}: for normalized nonnegative finite
+        weights, the checked bridge
+        $\sum_i w_i^2\leq\max_i w_i$.
+  \item \nolinkurl{sum_mul_le_topKValue},
+        \nolinkurl{exists_cappedFeasible_eq_topKValue}, and
+        \nolinkurl{sSup_cappedValues_eq_topKValue}: the exact capped-simplex
+        optimizer in \cref{thm:capped-simplex}, including an attaining
+        uniform $k$-subset weight and the supremum identity;
+        \nolinkurl{topKValue_bits_eq_min_count} and
+        \nolinkurl{sSup_cappedValues_bits_centered_eq}: the exact centred
+        Bernoulli cap formula; and
+        \nolinkurl{tendsto_topKValue_bits_centered} and
+        \nolinkurl{tendsto_sq_topKValue_bits_centered}: the deterministic cap
+        phase limit and its squared limit.
+  \item \nolinkurl{kish_group_quadratic} and
+        \nolinkurl{sum_mul_bits_le_kishBernoulliOpt}: the groupwise
+        Cauchy--Schwarz reduction and the exact finite Kish upper bound;
+        \nolinkurl{exists_kishFeasible_eq_kishBernoulliOpt},
+        \nolinkurl{isGreatest_kishValues}, and
+        \nolinkurl{sSup_kishValues_eq_kishBernoulliOpt}: an explicit
+        two-block attaining weight and the supremum identity in
+        \eqref{eq:kish-bernoulli-exact}; and
+        \nolinkurl{kishBernoulliOpt_eq_ratios} and
+        \nolinkurl{tendsto_kishBernoulliOpt_sub}: the normalized formula and
+        deterministic Kish phase limit in \eqref{eq:kish-phase}.
+  \item \nolinkurl{weightedPredictor_sub_eq} and
+        \nolinkurl{abs_single_replacement_le_of_bounded}: standalone checked
+        versions of the exact replacement decomposition and its
+        single-coordinate specialization.
+  \item \nolinkurl{isGreatest_l1DualValues},
+        \nolinkurl{sSup_l1DualValues_eq}, and
+        \nolinkurl{l1_uniformSubsetWeight_eq_two_mul_one_sub_overlap}: exact
+        finite $\ell^1$ duality and the uniform-subset overlap formula;
+        \nolinkurl{weightedPredictor_selector_le},
+        \nolinkurl{sup'_weightedPredictor_sub_baseline}, and
+        \nolinkurl{abs_sup'_weightedPredictor_sub_le}: the selector,
+        translation, and Lipschitz-max bridges.
+  \item \nolinkurl{sum_sq_leafWeight_le} and
+        \nolinkurl{integral_sq_finsetSup'_abs_leafNoise_le}: the exact
+        $1/k$ leaf radius and finite-family conditional noise risk; and
+        \nolinkurl{log_two_card_le_of_depth_pow} and
+        \nolinkurl{integral_sq_finsetSup'_abs_leafNoise_le_depth}: its
+        cardinality-to-depth specialization retaining the $\log 2$ term.
+  \item \nolinkurl{abs_weightedPredictor_sub_le_modulus},
+        \nolinkurl{integral_sq_selected_prediction_le_depth},
+        \nolinkurl{tendsto_risk_zero}, and
+        \nolinkurl{tendsto_risk_zero_balanced}: the signal-modulus bound,
+        total-risk inequality, general depth-rate consistency implication,
+        and balanced-depth corollary in
+        \cref{thm:partition-budget}.
+\end{itemize}
+\end{sloppypar}
+Thus \cref{prop:finite} and the sharp one-sided Massart step are now
+machine-checked, not merely paper proofs.  The earlier top-$k$ module contains
+21 public declarations; their axiom reports contain only \texttt{propext},
+\texttt{Classical.choice}, and \texttt{Quot.sound}.  The additional
+\texttt{CenteredBernoulliLowerBound} module contains 47 public declarations,
+with the same axiom report and no extra axioms.  The subsequent
+\texttt{ChebyshevSharpening} module adds 10 checked declarations, again with
+exactly the same axiom report.  Finally, the
+\texttt{FixedHalfSelector} module adds 25 checked declarations for the
+fixed-distribution construction, with the same three standard axioms.
+The 159-line \texttt{GaussianWidthBoundary} module adds seven checked public
+declarations, with the same axiom report and a clean placeholder scan.  Its
+equivalence is deliberately conditional on the displayed two-sided sandwich:
+the specialization of that sandwich to the actual Gaussian argmax risk still
+uses Gaussian Poincar\'e at paper level.  Gaussian Poincar\'e, Dudley
+chaining, and Sudakov minoration remain literature-only inputs or open
+formalization targets; no claim below treats them as Lean-verified.  The new
+bounded-noise inconsistency proof does not use unformalized order-statistic
+asymptotics.  The continuous-covariate radius argument in
+\cref{cor:fixed-regression} is proved in the article but is not part of the
+Lean development.
+The \texttt{CappedTailMean} module adds 23 public declarations, and the
+\texttt{KishBernoulliPhase} module adds 22.  Their axiom audits contain only
+\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}; clean
+full builds and placeholder scans were also recorded.  Thus the exact finite
+cap and Kish optimizers and their deterministic Bernoulli ratio limits in
+\cref{thm:capped-simplex,thm:cap-kish-bernoulli} are kernel-checked.  The
+Expected Shortfall limit
+\eqref{eq:tail-mean-limit} is a literature input and is outside the current
+formalization target.
+The \texttt{FiniteGeometryCompletion} and
+\texttt{AdaptivePartitionConsistency} modules add the missing exact
+finite-geometry lemmas and the complete implication in
+\cref{thm:partition-budget}, including its balanced-depth asymptotic
+corollary.  The cardinality and signal-modulus hypotheses are formal
+assumptions: Lean verifies the risk calculus from them, but does not assert
+that greedy CART satisfies cell shrinkage or logarithmic depth.
+\fi
+
+\section{Scope and limitations}
+
+The results give both a sufficient finite-family consistency budget and
+explicit obstructions, but not a complete characterization of
+response-adaptive local learning.  Theorem~\ref{thm:partition-budget} isolates
+the adaptive-noise channel, while
+\cref{prop:shrinking-bias,cor:partition-consistency} prove the bias implication
+and pointwise $L^2$ consistency under selected-cell shrinkage.  Shrinkage is
+still a hypothesis, not a conclusion about a fitted CART tree; coverage and
+boundary behavior would also be needed beyond the fixed-query setting.  The
+feature-measurable box family is a safe entropy envelope for observed-threshold
+recursive splits, not an exact characterization of the leaves reachable by
+greedy CART.  Minimum leaf size does not control maximum depth without a
+balance or depth restriction.  Hence the polylogarithmic rate in
+\eqref{eq:balanced-rate} is sufficient, not known here to be necessary or
+sharp.  Fully grown trees with bounded leaf size lie outside the theorem, but
+the theorem alone does not prove them inconsistent.
+
+Infinite or continuously parameterized families require measurable complexity
+tools such as covering numbers or Gaussian widths.  The corresponding Dudley
+and Sudakov arguments are not developed here.  Nobel's earlier theorem already
+provides broad consistency conditions for bounded-response, data-dependent
+partitions \cite{nobel1996}; our positive statement is narrower and makes the
+sub-Gaussian leaf-size--entropy exchange explicit.
+
+Second, the fixed-distribution lower bound concerns one symmetric extremal
+selector and Rademacher noise.  It shows that a vanishing maximum weight, a
+diverging Kish effective sample size, and a shrinking neighbourhood are not
+sufficient, even to prevent convergence to the largest squared risk allowed
+by that noise.  The phase diagrams in \cref{thm:cap-kish-bernoulli} are exact
+for the full capped simplex and the full Kish ball, respectively; they are
+worst-case envelopes, not a characterization of every smaller attainable
+family of weights.  Their stochastic limit assumes an i.i.d. Bernoulli local
+pool and a deterministic limiting fraction $k/m$.  The upper-tail limit
+\eqref{eq:tail-mean-limit} assumes bounded i.i.d. responses and invokes a
+classical strong law for $L$-statistics; it is not yet part of the Lean
+development.  None of these results gives a necessary-and-sufficient
+condition for all symmetric local learners or all noise distributions.  The
+stronger limiting
+value $1$ belongs to a triangular-array construction in which the Bernoulli
+parameter changes with $n$; it must not be read as pointwise inconsistency
+under one fixed distribution.  The finite estimates $2/k$ and $4/m$ and the
+auxiliary constants $1/6$, $1/12$, and $1/144$ are convenient rather than
+optimal.  The argument does not identify the sharp transition as a function
+of the Bernoulli intensity $mp/k$.
+The equivalence in \cref{cor:exact-gaussian} is a genuine
+necessary-and-sufficient statement, but only for Gaussian argmax selectors
+after the honest radius has been shown to vanish.  It is not a universal
+Orlicz-noise criterion for arbitrary response-dependent learners.
+
+Finally, \cref{cor:fixed-regression} embeds the obstruction in a genuine
+nearest-neighbour pool on $[0,1]$, but it studies a single query and convergence
+in probability of the neighbourhood radius.  It does not establish integrated
+or uniform risk over the covariate space, nor does it analyze a tree or forest
+algorithm, and this geometric embedding has not yet been formalized in Lean.
+Likewise, formal verification
+ensures that the stated finite-dimensional theorems follow from their
+assumptions in the pinned Lean and Mathlib versions; it does not validate the
+statistical model or establish that the assumptions are minimal.
+
+\section{Conclusion and perspectives}
+
+We have studied the interaction between response-dependent weights, local
+sample size, and the complexity of the attainable weight vectors.  The exact
+cap and Kish envelopes show that the nominal size $k$ must be compared with
+the entire local pool $m$: for unrestricted response adaptivity, every fixed
+ratio $k/m<1$ leaves a positive Bernoulli risk.  The coordinate cap leads to
+an upper-tail mean, whereas the Kish constraint leads to a $\chi^2$-robust
+mean and a larger near-honest risk.  For finite families, the adaptive noise
+is controlled by an entropy--quadratic-mass term.  For response-dependent
+recursive partitions this gives the explicit sufficient condition
+$d_n\log q_n/k_n\to0$.  A direct modulus-of-continuity argument proves that
+the selected-cell approximation error vanishes in $L^2$ when the regression
+function is bounded and continuous at the query and the selected-cell
+diameter tends to zero in probability.  Thus these assumptions yield a full
+pointwise consistency theorem rather than only a noise-side implication.
+With an explicit balanced-depth bound, the sufficient leaf-size budget is
+$\log(n/k_n)\log q_n/k_n\to0$.
+For Gaussian argmax selectors, the one-sided selection width gives an exact
+boundary once the honest quadratic radius vanishes.
+The fixed Rademacher construction shows, conversely, that the usual
+maximum-weight, effective-sample-size, and locality conditions may all hold
+for a symmetric learner under one fixed distribution while the pointwise risk
+converges to its maximal value.  Thus, response-selection complexity is an
+additional quantity that must be taken into account.
+
+Several questions remain open.  A first direction is to extend the exact
+Bernoulli envelopes to restricted or randomized selectors.  One should also
+identify which geometries of attainable weights interpolate between the cap
+and Kish balls.  For recursive partitions, the immediate sharpness question
+is whether an axis-aligned, recursively reachable family can match the
+entropy upper bound.  The present top-$k$ adversary ranges over arbitrary
+subsets and therefore does not supply that converse.  A second direction is to develop
+baseline-relative Gaussian widths, covering numbers, and chaining arguments
+for general attainable families and non-Gaussian noise.  A matching converse
+beyond argmax selection requires additional structure.  Another question is
+how these geometric quantities compare with quantized or supersample conditional mutual
+information, and to formalize separately the fixed-query Stein identity and
+the covariance definition of degrees of freedom.
+
+For classical $k$-nearest neighbours, a fully formal treatment additionally
+requires the geometric cone-covering lemma.  This issue is distinct from the
+probabilistic estimates studied in the present paper.
+
+\section{Disclosure of LLM assistance and formal verification}
+
+This research was developed through an iterative, human-directed workflow
+using large language models.  OpenAI Codex was used as a research and writing
+assistant to explore conjectures, test proof strategies, identify gaps between
+fixed-distribution and triangular-array statements, organize references, draft
+formalization requests, and revise the exposition.  The authors selected the
+mathematical questions, evaluated the proposed arguments and sources, decided
+which claims to retain, and take responsibility for the statements and the
+final manuscript.  No language model is treated as an author or as a source of
+mathematical authority.
+
+The Lean development was produced interactively with Aristotle, Harmonic's
+theorem-proving system, under detailed prompts and follow-up instructions.  In
+particular, Aristotle constructed and revised the Lean proofs, while the
+surrounding workflow required clean builds against the pinned Lean and Mathlib
+versions, source scans excluding \texttt{sorry}, \texttt{admit},
+\texttt{native\_decide}, and newly introduced axioms, and
+\texttt{\#print axioms} audits of the public declarations.  The evidentiary
+status of these results comes from successful checking by the Lean kernel, not
+from the LLM-generated proof text or from Aristotle's natural-language report.
+
+The formal development covers the finite algebra and probability bounds.  It
+also covers the exact cap and Kish Bernoulli optimizers and their deterministic
+ratio limits, the triangular array sequence result, the fixed
+Bernoulli$(1/2)$ selector theorem described in
+\cref{sec:formal-verification}, and the conditional exact-boundary sequence
+calculus used after the Gaussian risk sandwich.  It also covers the
+finite-family uniform-leaf noise bound, the signal-modulus calculation, the
+total-risk inequality, and both asymptotic implications in
+\cref{thm:partition-budget}.  It also covers the oscillation-modulus argument,
+the exact two-event bias bound \eqref{eq:shrinking-bias}, and the assembled
+pointwise $L^2$ implication in \cref{cor:partition-consistency}.  It does not
+cover every sentence of the article.  In particular, the derivation of the
+candidate-box count from a concrete CART implementation, proof that a fitted
+tree satisfies the selected-cell shrinkage premise, the continuous covariate nearest-neighbour radius
+argument in \cref{cor:fixed-regression}, the derivation of the Gaussian argmax
+risk sandwich from Gaussian Poincar\'e, and the
+prospective Dudley and Sudakov directions remain paper-level arguments or
+literature inputs.  This division is stated explicitly so that LLM-assisted
+discovery, kernel-checked formal proof, and conventional mathematical
+reasoning are not conflated.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
