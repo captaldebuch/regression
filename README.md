@@ -1,76 +1,75 @@
-# Adaptive Weighted Regression
+# Response-Dependent Local Regression
 
 **Gérard Biau and Xavier Fresquet**
 
-This repository contains the review manuscript and reproducibility files for
-*Adaptive Weighted Regression: Local Complexity, Noise Tails, and Effective
-Sample Size*.
+This repository contains the manuscript and Lean 4 artifact for
+*Response-Dependent Local Regression: Complexity Budgets and a Consistent CART
+Model*.
 
-The paper studies local averaging rules whose weights may depend on the full
-labelled sample. Its positive result separates the geometric requirement of
-cell shrinkage from the stochastic cost of response-adaptive selection. For a
-finite feature-measurable family of candidate cells, minimum leaf size
-`k_n`, and depth `d_n`, the adaptive noise contribution vanishes under
+The paper proves a finite-family entropy bound for response-dependent local
+averaging and a consistency theorem for an explicitly response-dependent
+recursive midpoint-CART estimator on a balanced dyadic design. Under an
+additive linear signal, bounded Rademacher noise, quantitative non-resonance,
+and depth
 
 ```text
-k_n -> infinity,       d_n log(n p_n) / k_n -> 0.
+D_M = floor(c log_2 n_M),    c(p + 4) < p,    cp <= 1,
 ```
 
-Together with selected-cell shrinkage and continuity of the regression
-function at the query, this yields pointwise L2 consistency. The manuscript
-also derives exact cap and Kish phase diagrams, constructs explicit symmetric
-selectors attaining them under one fixed Bernoulli distribution, and embeds
-the resulting positive-risk limits into pointwise and integrated nearest-
-neighbour regression. It does **not** claim to prove cell shrinkage for greedy
-CART or a sharp converse for the recursive-partition leaf-size budget.
+the risk of the actual learned tree and the quantity entering condition H2.1
+of Scornet, Biau, and Vert both tend to zero. The manuscript also derives exact
+cap and Kish response-selection phase diagrams and fixed-distribution
+nearest-neighbour counterexamples.
 
-## Files
+The CART theorem is deliberately scoped: it concerns the complete fixed
+dyadic design and midpoint-only balanced splits, not unrestricted
+empirical-threshold CART or Breiman forests.
 
-- [`paper/main.tex`](paper/main.tex) — LaTeX manuscript source.
-- [`paper/references.bib`](paper/references.bib) — complete bibliography used
-  by the manuscript.
-- [`paper/adaptive-weighted-regression.pdf`](paper/adaptive-weighted-regression.pdf)
-  — compiled review manuscript.
+## Contents
 
-## Build
+- `paper/main.tex` — manuscript source.
+- `paper/references.bib` — bibliography.
+- `paper/adaptive-weighted-regression.pdf` — compiled manuscript.
+- `BRTC.lean` and `BRTC/` — Lean source tree.
+- `lean-toolchain`, `lakefile.toml`, and `lake-manifest.json` — pinned build
+  environment.
 
-From the repository root, either run
+## Reproduce the formal checks
+
+With Lake and the pinned Lean toolchain installed:
 
 ```sh
-mkdir -p build
-tectonic paper/main.tex --outdir build
+lake build BRTC
+rg -n '^\s*(axiom|opaque)\b|\bsorry\b|\badmit\b|\bnative_decide\b|\bunsafe\b|implemented_by' BRTC BRTC.lean
 ```
 
-or use a standard `latexmk` installation:
+The second command should return only explanatory prose that states the audit
+policy. Public theorem files also contain `#print axioms` commands. The reported
+declarations depend only on Mathlib's standard logical axioms (`propext`,
+`Classical.choice`, and `Quot.sound`).
+
+## Build the paper
+
+From `paper/`:
 
 ```sh
-mkdir -p build
-latexmk -pdf -output-directory=build paper/main.tex
+tectonic main.tex
 ```
 
-The source can also be uploaded directly to Overleaf together with
-`references.bib`.
+or use a standard `latexmk` installation. The two source files can also be
+uploaded directly to Overleaf.
 
-## Formal verification and disclosure
+## Verification boundary
 
-The manuscript identifies precisely which finite-dimensional algebra,
-probability bounds, consistency implications, and asymptotic counterexamples
-were checked in Lean 4. The latest [Aristotle
-audit](https://aristotle.harmonic.fun/dashboard/requests/ae6f10a0-4e7c-4453-9389-8c2402625625?task=4ae96677-6d04-4d55-9b10-737b3e23dd3f)
-checks the explicit symmetric phase-diagram selectors, the geometric and
-binomial nearest-neighbour ingredients, the good-event integration bridges,
-and the deterministic core of the arbitrary-Gaussian-selector bound. Gaussian
-Poincare and Gaussian moment identities, as well as the conditional-i.i.d.
-nearest-neighbour identification, remain explicit analytic hypotheses in the
-Lean assembly.
-The mathematical scope and limitations of that verification are stated in the
-paper's final sections; machine checking is not presented as evidence of
-novelty or as a substitute for statistical assumptions.
+The Lean development proves the finite-dimensional implications from their
+explicit hypotheses. It includes the strict global good event, the common
+noise contribution to expected balanced CART scores, learned-tree/population-
+tree identification, the learned-risk bound, and the H2.1 limit. Gaussian
+Poincaré, the strong law for L-statistics, and the conditional-i.i.d.
+identification in the nearest-neighbour embedding remain analytic or literature
+inputs, as stated in the manuscript.
 
-## Status
-
-Final-review draft dated August 19, 2026. The current manuscript proves the
-full bias-plus-noise consistency result under an explicit shrinkage hypothesis
-and gives exact fixed-distribution symmetric inconsistency phase diagrams. A
-matching lower bound for the recursive-partition leaf-size threshold remains
-open and is not claimed.
+The development was produced interactively with Aristotle and audited by
+clean builds, forbidden-token scans, and declaration-level axiom reports. The
+Lean kernel, rather than model-generated prose, is the source of proof
+verification.
